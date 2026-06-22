@@ -4,7 +4,8 @@ import matplotlib.pyplot as plt
 
 from PyQt5.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QScrollArea,
-    QPushButton, QSizePolicy, QMessageBox, QSplitter, QLabel, QApplication
+    QPushButton, QSizePolicy, QMessageBox, QSplitter, QLabel, QApplication,
+    QFileDialog
 )
 from PyQt5.QtCore import Qt
 from PyQt5 import QtGui
@@ -150,6 +151,11 @@ class MainWindow(QMainWindow):
         self.toolbar.setToolTip(self.tr("Pan, zoom, and save the 2D plot"))
         tool_layout.addWidget(self.toolbar)
 
+        self.export_button = QPushButton(self.tr("Export Results"))
+        self.export_button.setToolTip(self.tr("Export synchronous and asynchronous correlation matrices"))
+        self.export_button.setEnabled(False)
+        tool_layout.addWidget(self.export_button)
+
         self.btn_3d = QPushButton(self.tr("Show 3D plot"))
         self.btn_3d.setCheckable(True)  # allow toggle behavior
         self.btn_3d.setToolTip(self.tr("Toggle between 2D and 3D views"))
@@ -164,6 +170,7 @@ class MainWindow(QMainWindow):
             box.state_changed.connect(self._on_widget_delta)
         # connect plot and 3d toggle buttons to their handlers
         self.plot_button.clicked.connect(    lambda: self._on_widget_delta({}, force=True))
+        self.export_button.clicked.connect(self._export_results)
         self.btn_3d.clicked.connect(    lambda checked: self._on_widget_delta({'show_3d': checked}))
 
     def _on_widget_delta(self, delta: dict, *, force=False) -> None:
@@ -180,6 +187,11 @@ class MainWindow(QMainWindow):
 
         self.snapshot = self.snapshot.update(**delta)
         logger.info("snapshot updated: %s", delta)
+
+        if hasattr(self, "export_button") and any(
+            key in delta for key in ("file1", "file2", "math", "corr_type")
+        ):
+            self.export_button.setEnabled(False)
 
         for box in self.boxes:
             box.update_from_snapshot(self.snapshot)
@@ -198,13 +210,38 @@ class MainWindow(QMainWindow):
 
         self.controller.update_snapshot(self.snapshot, force=force)
 
+    def _export_results(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            self.tr("Export correlation results"),
+            "correlation_results.xlsx",
+            self.tr("Excel files (*.xlsx)")
+        )
+
+        if not path:
+            return
+        
+        if not path.lower().endswith(".xlsx"):
+            path += ".xlsx"
+
+        try:
+            self.controller.export_results(path)
+        except Exception as exc:
+            self._show_error(str(exc))
+            return
+
+        self.status_label.setText(f"Results exported to {path}")
+        self.status_label.show()
+
     def _show_2d(self, fig):
         self.canvas.draw_idle()
+        self.export_button.setEnabled(True)
 
     def _show_3d(self, fig):
         html = fig.to_html(include_plotlyjs="cdn", full_html=False)
         self.webview.setHtml(html)
         self.btn_3d.setChecked(True)
+        self.export_button.setEnabled(True)
 
     def _show_error(self, msg: str):
         QMessageBox.critical(self, "Py2DCoS error", msg)
@@ -228,6 +265,8 @@ class MainWindow(QMainWindow):
         self.plot_button.setEnabled(False)
         self.btn_3d      .setEnabled(False)
         self.status_label.setText("Re-calculating…")
+        if hasattr(self, "export_button"):
+            self.export_button.setEnabled(False)
         QApplication.processEvents()
 
     def _hide_busy(self):
