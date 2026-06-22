@@ -1,13 +1,15 @@
 from __future__ import annotations
 import logging
 import matplotlib.pyplot as plt
+import tempfile
+from pathlib import Path
 
 from PyQt5.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QScrollArea,
     QPushButton, QSizePolicy, QMessageBox, QSplitter, QLabel, QApplication,
     QFileDialog
 )
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import Qt, QUrl
 from PyQt5 import QtGui
 from PyQt5.QtWebEngineWidgets import QWebEngineView
 from matplotlib.backends.backend_qt5agg import (
@@ -238,8 +240,21 @@ class MainWindow(QMainWindow):
         self.export_button.setEnabled(True)
 
     def _show_3d(self, fig):
-        html = fig.to_html(include_plotlyjs="cdn", full_html=False)
-        self.webview.setHtml(html)
+        html = fig.to_html(include_plotlyjs=True, full_html=True)
+
+        # QWebEngine in PyQt5 may use an older Chromium engine that does not
+        # support the :focus-visible selector used by Plotly's modebar CSS.
+        html = html.replace(":focus-visible", ":focus")
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            suffix=".html",
+            delete=False,
+            encoding="utf-8"
+        ) as tmp:
+            tmp.write(html)
+            html_path = Path(tmp.name)
+
+        self.webview.load(QUrl.fromLocalFile(str(html_path.resolve())))
         self.btn_3d.setChecked(True)
         self.export_button.setEnabled(True)
 
