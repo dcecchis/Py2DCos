@@ -8,6 +8,7 @@ from py2dcos.controller.plot_cache import PlotCache
 from py2dcos.core.validators import validate_method, validate_extension
 from py2dcos.core.math.correlation_model import CorrelationModel
 from py2dcos.core.io.loader import DataLoader         
+from py2dcos.core.io.exporter import export_correlation_results
 from py2dcos.plotting.backends.plotly_backend import plot3d
 from py2dcos.plotting.backends.plot_sync import plot_sync2d
 from py2dcos.plotting.backends.plot_async import plot_async2d
@@ -39,6 +40,18 @@ class AppController(QObject):
         self._fig3d:      Optional[object] = None
         self._math_dirty: bool = False 
         
+        
+    def has_results(self) -> bool:
+        return self._model is not None
+
+
+    def export_results(self, path: str) -> None:
+        if self._model is None:
+            raise RuntimeError("No correlation results available. Please run Plot first.")
+
+        export_correlation_results(self._model, path)
+
+
     def update_snapshot(self, snapshot: GuiSnapshot, force: bool = False) -> None:
         try:
             if not snapshot.file1:  # no file uploaded
